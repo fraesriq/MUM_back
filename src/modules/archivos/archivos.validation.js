@@ -7,6 +7,7 @@ const enteroPositivo = (nombre) => z.string().regex(/^\d+$/, `${nombre} debe ser
 
 const metadataFields = {
   id_fuente: z.number().int('id_fuente debe ser entero').positive('id_fuente debe ser positivo').nullable().optional(),
+  id_categoria: z.number().int('id_categoria debe ser entero').positive('id_categoria debe ser positivo').nullable().optional(),
   tipo: z.enum(TIPOS),
   titulo: textoNoVacio('El título', 200),
   texto_alt: textoNoVacio('El texto alternativo', 500).nullable().optional(),
@@ -27,6 +28,7 @@ const createArchivoSchema = z.object({
 }).strict().superRefine(requireAltText);
 const updateArchivoSchema = z.object({
   id_fuente: metadataFields.id_fuente,
+  id_categoria: metadataFields.id_categoria,
   titulo: metadataFields.titulo.optional(),
   texto_alt: metadataFields.texto_alt,
   credito: metadataFields.credito.optional(),
@@ -52,6 +54,9 @@ const idParamSchema = z.object({
 }).strict();
 const listQuerySchema = z.object({
   tipo: z.enum(TIPOS).optional(),
+  permiso: z.enum(PERMISOS).optional(),
+  categoria: z.string().regex(/^([1-9]\d{0,9}|ninguna)$/, 'categoria debe ser un identificador positivo o "ninguna"').transform((value) => (value === 'ninguna' ? value : Number(value))).optional(),
+  q: z.string().trim().max(100, 'q no puede superar 100 caracteres').optional().transform((value) => value || undefined),
   page: enteroPositivo('page').optional().default(1),
   limit: enteroPositivo('limit').refine((value) => value <= 100, 'limit no puede superar 100').optional().default(20),
 }).strict();

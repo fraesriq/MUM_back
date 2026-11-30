@@ -36,6 +36,14 @@ function createArchivosService({ repository = repositoryModule, r2Service = crea
   const config = () => getR2Config();
   const assertSize = (size) => { if (size > config().maxFileSizeBytes) throw operationalError('El tamaño del archivo supera el máximo configurado.'); };
   const mapPublicArchivo = async (archivo) => withoutPrivateFields(archivo, await r2Service.createPresignedDownload(archivo.ruta), config().signedDownloadTtlSeconds);
+  // Gestión: agrega una URL firmada de vista previa. Si R2 falla, la fila se entrega igual, sin URL.
+  const withPreview = async (archivo) => {
+    try {
+      return { ...archivo, url: await r2Service.createPresignedDownload(archivo.ruta), url_expires_in: config().signedDownloadTtlSeconds };
+    } catch (error) {
+      return { ...archivo, url: null, url_expires_in: null };
+    }
+  };
   return {
     requestUpload: async ({ tipo, content_type: contentType, tamanio_bytes: size, application_client_id: applicationClientId }) => {
       assertSize(size);
@@ -87,13 +95,15 @@ function createArchivosService({ repository = repositoryModule, r2Service = crea
         throw operationalError('No se pudo registrar el archivo; el objeto cargado fue eliminado.', 409);
       }
     },
-    getAll: (filters) => repository.findAll(filters),
-    getById: async (id) => { const item = await repository.findById(id); if (!item) throw operationalError('Archivo no encontrado', 404); return item; },
+    getAll: async (filters) => { const result = await repository.findAll(filters); return { ...result, items: await Promise.all(result.items.map(withPreview)) }; },
+    getById: async (id) => { const item = await repository.findById(id); if (!item) throw operationalError('Archivo no encontrado', 404); return withPreview(item); },
+    getAssociations: async (id) => { const item = await repository.findById(id); if (!item) throw operationalError('Archivo no encontrado', 404); return repository.findAssociations(id); },
     update: async (id, patch) => {
       const item = await repository.findById(id);
       if (!item) throw operationalError('Archivo no encontrado', 404);
       const validation = createArchivoSchema.safeParse({
         id_fuente: item.id_fuente,
+        id_categoria: item.id_categoria ?? null,
         tipo: item.tipo,
         titulo: item.titulo,
         texto_alt: item.texto_alt,

@@ -10,6 +10,7 @@ router.post('/cargas', validate(uploadSchema), controller.requestUpload);
 router.post('/cargas/confirmar', validate(confirmUploadSchema), controller.confirmUpload);
 router.post('/limpieza', validate(cleanupSchema), controller.processCleanup);
 router.get('/', validate(listQuerySchema, 'query'), controller.getAll);
+router.get('/:id/asociaciones', validate(idParamSchema, 'params'), controller.getAssociations);
 router.get('/:id', validate(idParamSchema, 'params'), controller.getById);
 router.put('/:id', validate(idParamSchema, 'params'), validate(updateArchivoSchema), controller.update);
 router.delete('/:id', validate(idParamSchema, 'params'), controller.remove);
