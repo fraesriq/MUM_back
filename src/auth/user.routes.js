@@ -6,7 +6,8 @@ const { requireUser } = require('./user.middleware');
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('El correo no es válido').max(254),
-  password: z.string().min(1, 'La contraseña es obligatoria').max(200),
+  // Se ignoran espacios al inicio y al final (copiar/pegar, autocompletado). Las claves se crean sin ellos.
+  password: z.string().trim().min(1, 'La contraseña es obligatoria').max(200),
 }).strict();
 
 // Límite por IP además del bloqueo por cuenta (5 intentos fallidos = 15 minutos).

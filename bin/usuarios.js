@@ -21,9 +21,10 @@ const USO = 'Uso: crear <email> "<nombre>" [administrador|editor] [clave] | list
 /** Usa la clave indicada (validada) o genera una. Devuelve [clave, generada]. */
 function claveElegida(indicada) {
   if (indicada === undefined) return [generatePassword(), true];
-  const problema = passwordProblem(indicada);
+  const limpia = indicada.trim();
+  const problema = passwordProblem(limpia);
   if (problema) throw new Error(problema);
-  return [indicada, false];
+  return [limpia, false];
 }
 const normalizar = (email) => String(email || '').trim().toLowerCase();
 
