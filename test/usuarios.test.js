@@ -32,7 +32,7 @@ test('las contraseñas se guardan con scrypt y sal, y se verifican en tiempo con
   assert.equal(await verifyPassword('una-clave-larga', hash), true);
   assert.equal(await verifyPassword('otra-clave-larga', hash), false);
   assert.equal(await verifyPassword('una-clave-larga', 'texto-plano'), false);
-  assert.equal(passwordProblem('corta'), 'La contraseña debe tener al menos 10 caracteres.');
+  assert.equal(passwordProblem('corta'), 'La contraseña debe tener al menos 8 caracteres.');
   assert.equal(passwordProblem('suficientemente-larga'), null);
   assert.equal(generatePassword().length, 20);
 });

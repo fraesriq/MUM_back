@@ -7,7 +7,7 @@ const R = 8;
 const P = 1;
 const KEYLEN = 64;
 const MAXMEM = 64 * 1024 * 1024;
-const MIN_LARGO = 10;
+const MIN_LARGO = 8;
 const MAX_LARGO = 200;
 
 /** Hash scrypt con sal aleatoria: "scrypt$N$r$p$sal$hash" (base64url). */
