@@ -2,10 +2,12 @@ const express = require('express');
 const controller = require('./archivos.controller');
 const validate = require('../../middlewares/validate.middleware');
 const { requireScope } = require('../../auth/application.middleware');
+const { requireUser } = require('../../auth/user.middleware');
 const { uploadSchema, confirmUploadSchema, idParamSchema, listQuerySchema, updateArchivoSchema, cleanupSchema } = require('./archivos.validation');
 
 const router = express.Router();
-router.use(requireScope('catalog:write'));
+// Gestión de archivos: aplicación con catalog:write y además una persona con sesión (tabla usuario).
+router.use(requireScope('catalog:write'), requireUser());
 router.post('/cargas', validate(uploadSchema), controller.requestUpload);
 router.post('/cargas/confirmar', validate(confirmUploadSchema), controller.confirmUpload);
 router.post('/limpieza', validate(cleanupSchema), controller.processCleanup);
