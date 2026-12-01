@@ -7,6 +7,7 @@ const errorMiddleware = require('../middlewares/error.middleware');
 const rateLimit = require('express-rate-limit');
 const { createAuthConfig } = require('../auth/config');
 const { createApplicationTokenMiddleware, requireScope } = require('../auth/application.middleware');
+const { authenticateUser } = require('../auth/user.middleware');
 const { createTokenHandler } = require('../auth/oauth.controller');
 const clientRepository = require('../auth/client.repository');
 const pool = require('../config/database');
@@ -43,7 +44,8 @@ app.get('/health', async (req, res) => {
 
 app.post('/oauth/token', oauthLimiter, createTokenHandler({ authConfig, clientRepository }));
 
-app.use('/api/v1', createApplicationTokenMiddleware({ authConfig, clientRepository }), requireScope('catalog:read'), routes);
+// Primero la aplicación (X-Application-Token); luego, si viene, la persona (Authorization: Bearer).
+app.use('/api/v1', createApplicationTokenMiddleware({ authConfig, clientRepository }), authenticateUser, requireScope('catalog:read'), routes);
 
 app.use(errorMiddleware);
 
