@@ -11,12 +11,15 @@ const { createArchivosRepository } = require('../src/modules/archivos/archivos.r
 const { createGaleriaService } = require('../src/modules/galeria/galeria.service');
 const { createEspeciesService } = require('../src/modules/especies/especies.service');
 const { createLugaresService } = require('../src/modules/lugares/lugares.service');
-const { createArchivoSchema, updateArchivoSchema, listQuerySchema: archivosQuerySchema } = require('../src/modules/archivos/archivos.validation');
-const { listQuerySchema: galeriaQuerySchema } = require('../src/modules/galeria/galeria.validation');
-const { createContenidoSchema, updateContenidoSchema } = require('../src/modules/contenidos/contenidos.validation');
+const { createLugaresRepository } = require('../src/modules/lugares/lugares.repository');
+const { createArchivoSchema, updateArchivoSchema, idParamSchema: archivoIdParamSchema, listQuerySchema: archivosQuerySchema } = require('../src/modules/archivos/archivos.validation');
+const { idParamSchema: galeriaIdParamSchema, listQuerySchema: galeriaQuerySchema } = require('../src/modules/galeria/galeria.validation');
+const { createContenidoSchema, updateContenidoSchema, idParamSchema: contenidoIdParamSchema } = require('../src/modules/contenidos/contenidos.validation');
 const { requireScope } = require('../src/auth/application.middleware');
 const archivosRouter = require('../src/modules/archivos/archivos.routes');
 const galeriaRouter = require('../src/modules/galeria/galeria.routes');
+const contenidosRouter = require('../src/modules/contenidos/contenidos.routes');
+const routes = require('../src/routes');
 
 const env = {
   R2_ACCOUNT_ID: 'account-test', R2_ACCESS_KEY_ID: 'access-test', R2_SECRET_ACCESS_KEY: 'secret-test', R2_BUCKET_NAME: 'bucket-test',
@@ -32,7 +35,7 @@ function fakeRepository(overrides = {}) { return { findAll: async () => ({ items
 
 function listen(server) { return new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve(); }); }); }
 function close(server) { return new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))); }
-function request(port, method, path, body) { return new Promise((resolve, reject) => { const payload = body && JSON.stringify(body); const req = http.request({ host: '127.0.0.1', port, method, path, headers: payload ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : undefined }, (res) => { let data = ''; res.on('data', (chunk) => { data += chunk; }); res.on('end', () => resolve({ status: res.statusCode, body: data ? JSON.parse(data) : null })); }); req.once('error', reject); if (payload) req.write(payload); req.end(); }); }
+function request(port, method, path, body, headers = {}) { return new Promise((resolve, reject) => { const payload = body && JSON.stringify(body); const req = http.request({ host: '127.0.0.1', port, method, path, headers: { ...headers, ...(payload ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : {}) } }, (res) => { let data = ''; res.on('data', (chunk) => { data += chunk; }); res.on('end', () => resolve({ status: res.statusCode, body: data ? JSON.parse(data) : null })); }); req.once('error', reject); if (payload) req.write(payload); req.end(); }); }
 
 test('la configuración R2 valida de forma diferida y construye endpoint y TTL seguros', () => {
   const lazyMissing = createR2Config({});
@@ -271,6 +274,119 @@ test('el router de galería expone solo GET y POST devuelve 404', { concurrency:
   } finally { if (server) await close(server); }
 });
 
+test('la consulta validada de galería entrega paginación numérica al repositorio', { concurrency: false }, async () => {
+  let server;
+  const repository = require('../src/modules/archivos/archivos.repository');
+  const original = repository.findPublicGallery;
+  let received;
+  repository.findPublicGallery = async (filters) => {
+    received = filters;
+    return { items: [], total: 0, ...filters };
+  };
+  try {
+    const app = express();
+    app.use(galeriaRouter);
+    server = http.createServer(app); await listen(server);
+    const response = await request(server.address().port, 'GET', '/?page=1&limit=20');
+    assert.equal(response.status, 200);
+    assert.deepEqual(received, { page: 1, limit: 20 });
+    assert.equal(typeof received.page, 'number');
+    assert.equal(typeof received.limit, 'number');
+  } finally {
+    repository.findPublicGallery = original;
+    if (server) await close(server);
+  }
+});
+
+test('las consultas validadas usan valores numéricos predeterminados y rechazan paginación inválida', { concurrency: false }, async () => {
+  let server;
+  const repository = require('../src/modules/archivos/archivos.repository');
+  const original = repository.findPublicGallery;
+  let received;
+  repository.findPublicGallery = async (filters) => {
+    received = filters;
+    return { items: [], total: 0, ...filters };
+  };
+  try {
+    const app = express();
+    app.use(galeriaRouter);
+    server = http.createServer(app); await listen(server);
+    const port = server.address().port;
+    const defaults = await request(port, 'GET', '/');
+    assert.equal(defaults.status, 200);
+    assert.deepEqual(received, { page: 1, limit: 20 });
+    assert.equal(typeof received.page, 'number');
+    assert.equal(typeof received.limit, 'number');
+    const invalid = await request(port, 'GET', '/?page=0');
+    assert.equal(invalid.status, 400);
+  } finally {
+    repository.findPublicGallery = original;
+    if (server) await close(server);
+  }
+});
+
+test('todos los controladores con validación de consulta consumen la consulta validada', { concurrency: false }, async () => {
+  let server;
+  const archivosService = require('../src/modules/archivos/archivos.service');
+  const contenidosService = require('../src/modules/contenidos/contenidos.service');
+  const galeriaService = require('../src/modules/galeria/galeria.service');
+  const originals = {
+    archivos: archivosService.getAll,
+    aprobados: contenidosService.getAprobados,
+    contenidos: contenidosService.getAll,
+    galeria: galeriaService.getAll,
+  };
+  const received = {};
+  archivosService.getAll = async (filters) => { received.archivos = filters; return filters; };
+  contenidosService.getAprobados = async (filters) => { received.aprobados = filters; return filters; };
+  contenidosService.getAll = async (filters) => { received.contenidos = filters; return filters; };
+  galeriaService.getAll = async (filters) => { received.galeria = filters; return filters; };
+  try {
+    const app = express();
+    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; next(); });
+    app.use('/archivos', archivosRouter);
+    app.use('/contenidos', contenidosRouter);
+    app.use('/galeria', galeriaRouter);
+    server = http.createServer(app); await listen(server);
+    const port = server.address().port;
+    for (const path of ['/archivos?page=1&limit=20', '/contenidos/aprobados?page=1&limit=20', '/contenidos?page=1&limit=20', '/galeria?page=1&limit=20']) {
+      assert.equal((await request(port, 'GET', path)).status, 200);
+    }
+    assert.deepEqual(Object.keys(received).sort(), ['aprobados', 'archivos', 'contenidos', 'galeria']);
+    for (const filters of Object.values(received)) {
+      assert.deepEqual(filters, { page: 1, limit: 20 });
+      assert.equal(typeof filters.page, 'number');
+      assert.equal(typeof filters.limit, 'number');
+    }
+  } finally {
+    archivosService.getAll = originals.archivos;
+    contenidosService.getAprobados = originals.aprobados;
+    contenidosService.getAll = originals.contenidos;
+    galeriaService.getAll = originals.galeria;
+    if (server) await close(server);
+  }
+});
+
+test('el repositorio de archivos entrega LIMIT y OFFSET como parámetros numéricos', async () => {
+  const queries = [];
+  const repository = createArchivosRepository({
+    db: { query: async (sql, params) => {
+      queries.push({ sql, params });
+      return sql.startsWith('SELECT COUNT') ? [[{ total: 0 }]] : [[]];
+    } },
+  });
+  await repository.findPublicGallery({ page: 1, limit: 20 });
+  assert.match(queries[0].sql, /LIMIT \? OFFSET \?/);
+  assert.deepEqual(queries[0].params, [20, 0]);
+  assert.equal(queries[0].params.every((value) => typeof value === 'number'), true);
+});
+
+test('la aplicación configura exactamente un proxy de confianza', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'app.js'), 'utf8');
+  assert.match(source, /const app = express\(\);\s*app\.set\('trust proxy', 1\);/);
+  assert.doesNotMatch(source, /app\.set\('trust proxy', true\)/);
+});
+
 test('las mutaciones de archivos rechazan catalog:read antes de consultar dependencias', { concurrency: false }, async () => {
   let server;
   try {
@@ -279,6 +395,24 @@ test('las mutaciones de archivos rechazan catalog:read antes de consultar depend
     const response = await request(server.address().port, 'POST', '/cargas', { tipo: 'foto', content_type: 'image/jpeg', tamanio_bytes: 10 });
     assert.equal(response.status, 403);
     assert.equal(response.body.error, 'insufficient_scope');
+  } finally { if (server) await close(server); }
+});
+
+test('la pila de rutas permite catalog:write en archivos, pero conserva su guardia de escritura', { concurrency: false }, async () => {
+  let server;
+  try {
+    const app = express();
+    app.use('/api/v1', (req, res, next) => { req.application = { scopes: req.get('x-test-scope').split(' ') }; next(); }, requireScope('catalog:read'), routes);
+    app.use((error, req, res, next) => res.status(error.status || 500).json({ message: error.message }));
+    server = http.createServer(app); await listen(server);
+    const port = server.address().port;
+    const writeOnly = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:write' });
+    const readOnly = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:read' });
+    const catalogRead = await request(port, 'GET', '/api/v1/galeria?page=0', undefined, { 'x-test-scope': 'catalog:read' });
+    assert.equal(writeOnly.status, 400);
+    assert.equal(readOnly.status, 403);
+    assert.equal(readOnly.body.error, 'insufficient_scope');
+    assert.equal(catalogRead.status, 400);
   } finally { if (server) await close(server); }
 });
 
@@ -292,13 +426,42 @@ test('especies y lugares firman archivos públicos y no exponen ruta', async () 
   assert.equal(especie.archivos[0].url_expires_in, 3600);
 });
 
+test('el repositorio de lugares consulta la jerarquía comuna, provincia y región sin ciudad', async () => {
+  const queries = [];
+  const repository = createLugaresRepository({
+    db: { query: async (sql, params) => {
+      queries.push({ sql, params });
+      if (sql.includes('FROM lugar_archivo')) return [[]];
+      if (sql.includes('WHERE l.slug = ?')) return [[{ slug: 'costa', coordenada_confirmada: true }]];
+      return [[]];
+    } },
+  });
+
+  await repository.findAll();
+  await repository.findBySlug('costa');
+
+  const geographyQueries = queries.slice(0, 2);
+  for (const { sql } of geographyQueries) {
+    assert.match(sql, /JOIN comuna c ON c\.id_comuna = l\.id_comuna/);
+    assert.match(sql, /JOIN provincia p ON p\.id_provincia = c\.id_provincia/);
+    assert.match(sql, /JOIN region r ON r\.id_region = p\.id_region/);
+    assert.match(sql, /c\.nombre AS comuna/);
+    assert.match(sql, /p\.nombre AS provincia/);
+    assert.match(sql, /r\.nombre AS region/);
+    assert.doesNotMatch(sql, /\bciudad\b|id_ciudad/i);
+  }
+  assert.deepEqual(queries[1].params, ['costa']);
+  assert.match(queries[2].sql, /a\.permiso = 'autorizado'/);
+});
+
 test('los DTO públicos de especies y lugares eliminan identificadores y estados internos', async () => {
   const filesService = { mapPublicFiles: async () => [] };
   const especie = await createEspeciesService({ dataRepository: { findAll: async () => [], findBySlug: async () => ({ id_especie: 1, id_categoria: 2, id_fuente: 3, estado: 'aprobado', slug: 'ave', archivos: [] }) }, filesService }).getBySlug('ave');
-  const lugarService = createLugaresService({ dataRepository: { findAll: async () => [{ id_lugar: 1, id_ciudad: 2, id_coordenada: 3, id_fuente: 4, estado: 'aprobado', coordenada_confirmada: false, slug: 'costa', latitud: 1, longitud: 2, url_mapa: 'privado' }], findBySlug: async () => null }, filesService });
+  const lugarService = createLugaresService({ dataRepository: { findAll: async () => [{ id_lugar: 1, id_comuna: 2, id_coordenada: 3, id_fuente: 4, estado: 'aprobado', coordenada_confirmada: false, slug: 'costa', comuna: 'Comuna', provincia: 'Provincia', region: 'Región', latitud: 1, longitud: 2, url_mapa: 'privado' }], findBySlug: async () => null }, filesService });
   const [lugar] = await lugarService.getAll();
   for (const field of ['id_especie', 'id_categoria', 'id_fuente', 'estado']) assert.equal(field in especie, false);
-  for (const field of ['id_lugar', 'id_ciudad', 'id_coordenada', 'id_fuente', 'estado', 'coordenada_confirmada']) assert.equal(field in lugar, false);
+  for (const field of ['id_lugar', 'id_comuna', 'id_coordenada', 'id_fuente', 'estado', 'coordenada_confirmada']) assert.equal(field in lugar, false);
+  assert.deepEqual({ comuna: lugar.comuna, provincia: lugar.provincia, region: lugar.region }, { comuna: 'Comuna', provincia: 'Provincia', region: 'Región' });
   assert.deepEqual({ latitud: lugar.latitud, longitud: lugar.longitud, url_mapa: lugar.url_mapa }, { latitud: null, longitud: null, url_mapa: null });
 });
 
@@ -331,13 +494,27 @@ test('la validación de archivos respeta las restricciones de metadatos', () => 
   assert.equal(createArchivoSchema.safeParse({ tipo: 'video', titulo: 'Archivo', credito: 'MUM' }).success, true);
 });
 
-test('catalog:write permite solamente clientes con permiso de gestión', () => {
-  const middleware = requireScope('catalog:write');
-  let advanced = false;
-  middleware({ application: { scopes: ['catalog:read', 'catalog:write'] } }, {}, () => { advanced = true; });
-  assert.equal(advanced, true);
+test('catalog:write hereda catalog:read sin otorgar escritura al permiso de lectura', () => {
+  const readMiddleware = requireScope('catalog:read');
+  const writeMiddleware = requireScope('catalog:write');
+  let readAdvanced = false;
+  readMiddleware({ application: { scopes: ['catalog:write'] } }, {}, () => { readAdvanced = true; });
+  assert.equal(readAdvanced, true);
+  let writeAdvanced = false;
+  writeMiddleware({ application: { scopes: ['catalog:read', 'catalog:write'] } }, {}, () => { writeAdvanced = true; });
+  assert.equal(writeAdvanced, true);
   const response = { statusCode: null, body: null, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } };
-  middleware({ application: { scopes: ['catalog:read'] } }, response, assert.fail);
+  writeMiddleware({ application: { scopes: ['catalog:read'] } }, response, assert.fail);
+  assert.equal(response.statusCode, 403);
+  readMiddleware({ application: { scopes: ['other:write'] } }, response, assert.fail);
+  assert.equal(response.statusCode, 403);
+  readMiddleware({}, response, assert.fail);
+  assert.equal(response.statusCode, 403);
+  for (const scopes of [null, 'catalog:write', { 0: 'catalog:write' }, ['catalog:write', null]]) {
+    assert.doesNotThrow(() => readMiddleware({ application: { scopes } }, response, assert.fail));
+    assert.equal(response.statusCode, 403);
+  }
+  assert.doesNotThrow(() => requireScope('toString')({ application: { scopes: ['catalog:write'] } }, response, assert.fail));
   assert.equal(response.statusCode, 403);
 });
 
@@ -349,4 +526,40 @@ test('la actualización valida la fila fusionada sin mutar tipo ni ruta', async 
   });
   await service.update(7, { titulo: 'Corregido' });
   assert.deepEqual(received, { id: 7, patch: { titulo: 'Corregido' } });
+});
+
+for (const [name, schema] of [['archivos', archivoIdParamSchema], ['galería', galeriaIdParamSchema], ['contenidos', contenidoIdParamSchema]]) {
+  test(`el esquema de ID de ${name} rechaza cero y enteros fuera de rango seguro`, () => {
+    assert.equal(schema.safeParse({ id: '0' }).success, false);
+    assert.equal(schema.safeParse({ id: '9007199254740992' }).success, false);
+    assert.deepEqual(schema.parse({ id: '1' }), { id: 1 });
+  });
+}
+
+test('los IDs cero responden 400 antes de acceder a servicios o repositorios', { concurrency: false }, async () => {
+  let server;
+  const archivosService = require('../src/modules/archivos/archivos.service');
+  const galeriaService = require('../src/modules/galeria/galeria.service');
+  const contenidosService = require('../src/modules/contenidos/contenidos.service');
+  const originals = { archivos: archivosService.getById, galeria: galeriaService.getById, contenidos: contenidosService.getById };
+  let calls = 0;
+  archivosService.getById = async () => { calls += 1; };
+  galeriaService.getById = async () => { calls += 1; };
+  contenidosService.getById = async () => { calls += 1; };
+  try {
+    const app = express();
+    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; next(); });
+    app.use('/archivos', archivosRouter);
+    app.use('/galeria', galeriaRouter);
+    app.use('/contenidos', contenidosRouter);
+    server = http.createServer(app); await listen(server);
+    const port = server.address().port;
+    for (const path of ['/archivos/0', '/galeria/0', '/contenidos/0']) assert.equal((await request(port, 'GET', path)).status, 400);
+    assert.equal(calls, 0);
+  } finally {
+    archivosService.getById = originals.archivos;
+    galeriaService.getById = originals.galeria;
+    contenidosService.getById = originals.contenidos;
+    if (server) await close(server);
+  }
 });
