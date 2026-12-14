@@ -86,12 +86,12 @@ Los campos de texto descriptivos se recortan. Los slugs no se recortan: deben en
 | Recurso | Rutas de gestión |
 |---|---|
 | Contenidos | `GET /contenidos?estado&seccion&page&limit`, `GET /contenidos/{id}`, `POST /contenidos`, `PUT /contenidos/{id}`, `PATCH /contenidos/{id}/aprobar`, `DELETE /contenidos/{id}`. `seccion`: `inicio`, `proyecto`, `historia`, `visitantes`, `creditos`, `aplicacion`; los estados y la transición usan `pendiente`, `aprobado`, `rechazado`. |
-| Archivos | `GET /archivos?tipo&page&limit`, `GET /archivos/{id}`, `PUT /archivos/{id}`, `DELETE /archivos/{id}`. |
+| Archivos | `GET /archivos?tipo&permiso&categoria&q&page&limit`, `GET /archivos/{id}`, `GET /archivos/{id}/asociaciones`, `PUT /archivos/{id}`, `DELETE /archivos/{id}`. El listado y el detalle de gestión incluyen `id_categoria` y una `url` firmada de vista previa (`null` si R2 no responde); el listado va del más reciente al más antiguo. `categoria` acepta un id o `ninguna`; `q` busca en el título. `asociaciones` devuelve `{ especies, lugares }` con portada y orden. |
 | R2: solicitar carga | `POST /archivos/cargas` con `{ "tipo", "content_type", "tamanio_bytes" }`; devuelve una autorización de carga temporal. |
 | R2: confirmar carga | `POST /archivos/cargas/confirmar` con `object_key`, `content_type`, `tamanio_bytes` y metadatos estrictos de archivo. |
 | R2: limpieza | `POST /archivos/limpieza` con `{ "limit": 1..100 }` opcional; procesa tareas pendientes. |
 
-Los archivos admiten tipos `foto`, `video`, `plano` y `logo`. La confirmación exige `tipo`, `titulo` y `credito`; `permiso` (predeterminado `pendiente`) y `en_galeria_general` (predeterminado `false`) son opcionales. `id_fuente`, `texto_alt` y `orden_galeria` son opcionales/anulables. `texto_alt` es obligatorio para todo tipo distinto de `video`. Consulte el ciclo completo, MIME permitidos y encabezados firmados en [configuracion_r2.md](configuracion_r2.md).
+Los archivos admiten tipos `foto`, `video`, `plano` y `logo`. La confirmación exige `tipo`, `titulo` y `credito`; `permiso` (predeterminado `pendiente`), `id_categoria` (opcional, anulable) y `en_galeria_general` (predeterminado `false`) son opcionales. `id_fuente`, `texto_alt` y `orden_galeria` son opcionales/anulables. `texto_alt` es obligatorio para todo tipo distinto de `video`. Consulte el ciclo completo, MIME permitidos y encabezados firmados en [configuracion_r2.md](configuracion_r2.md).
 
 ## Errores y conflictos
 

@@ -9,7 +9,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test",
-    "client": "node bin/api-client.js"
+    "client": "node bin/api-client.js",
+    "usuario": "node bin/usuarios.js"
   },
   "keywords": [],
   "author": "",

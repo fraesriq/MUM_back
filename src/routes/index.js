@@ -10,7 +10,9 @@ const archivosRoutes = require('../modules/archivos/archivos.routes');
 const fuentesRoutes = require('../modules/fuentes/fuentes.routes');
 const geografiaRoutes = require('../modules/geografia/geografia.routes');
 const coordenadasRoutes = require('../modules/coordenadas/coordenadas.routes');
+const usuariosRoutes = require('../auth/user.routes');
 
+router.use('/auth', usuariosRoutes);
 router.use('/categorias', categoriasRoutes);
 router.use('/especies', especiesRoutes);
 router.use('/lugares', lugaresRoutes);

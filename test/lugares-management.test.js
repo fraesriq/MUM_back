@@ -20,7 +20,7 @@ function request(port, method, path, body, scope = 'catalog:read') {
 }
 async function withServer(service, run) {
   const app = express(); app.use(express.json());
-  app.use((req, res, next) => { req.application = { scopes: req.get('x-test-scope')?.split(' ') || [] }; next(); });
+  app.use((req, res, next) => { req.application = { scopes: req.get('x-test-scope')?.split(' ') || [] }; req.usuario = { id_usuario: 1, nombre: 'Editora', email: 'editora@test.cl', rol: 'editor' }; next(); });
   app.use(createLugaresRouter({ dataController: createLugaresController({ dataService: service }) }));
   app.use((error, req, res, next) => res.status(error.status || 500).json({ message: error.message }));
   const server = http.createServer(app); await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

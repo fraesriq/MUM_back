@@ -7,3 +7,4 @@ exports.getAll = async (req, res, next) => { try { res.json(await service.getAll
 exports.getById = async (req, res, next) => { try { res.json(await service.getById(req.params.id)); } catch (error) { next(error); } };
 exports.update = async (req, res, next) => { try { res.json(await service.update(req.params.id, req.body)); } catch (error) { next(error); } };
 exports.remove = async (req, res, next) => { try { res.json(await service.remove(req.params.id)); } catch (error) { next(error); } };
+exports.getAssociations = async (req, res, next) => { try { res.json(await service.getAssociations(req.params.id)); } catch (error) { next(error); } };

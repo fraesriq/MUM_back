@@ -71,3 +71,24 @@ El limitador de OAuth permite 20 solicitudes por IP cada minuto y mantiene su es
 ## Reversión
 
 Se debe impedir que los clientes soliciten tokens nuevos, esperar al menos 15 minutos para que expiren los tokens emitidos y aplicar `migrations/20261119_application_auth.down.sql`. La reversión elimina las identidades de aplicaciones cliente, las credenciales, las asignaciones de permisos y el historial de auditoría creados por este hito.
+
+## Usuarios del administrador (personas)
+
+Además de la aplicación, las rutas de gestión de archivos (`/api/v1/archivos/*`) y las asociaciones archivo–ficha (`PUT|DELETE /especies/{id}/archivos/{archivoId}` y `/lugares/...`) exigen una **persona** con sesión, registrada en la tabla `usuario` (migración `20261201_usuarios`).
+
+- `POST /api/v1/auth/login` con `{ "email", "password" }` (más `X-Application-Token`) devuelve `{ token, expires_in, usuario }`. El token dura 8 horas.
+- Las solicitudes de gestión envían `X-Application-Token: <token de aplicación>` y `Authorization: Bearer <token de usuario>`. `GET /api/v1/auth/me` devuelve el usuario de la sesión.
+- Los tokens de usuario usan la audiencia `<AUTH_JWT_AUDIENCE>:usuarios` y `typ: "usuario"`: no sirven como token de aplicación ni al revés.
+- El usuario se consulta en cada solicitud: desactivarlo corta su acceso de inmediato.
+- Contraseñas con scrypt y sal; nunca en texto plano. 5 intentos fallidos bloquean la cuenta 15 minutos. Correo inexistente y clave incorrecta responden igual.
+- Roles: `administrador` y `editor`. Ambos gestionan imágenes; `requireUser('administrador')` queda disponible para acciones solo de administrador.
+- Auditoría: los cambios hechos con sesión fijan `@log_responsable` con el correo del usuario, y los triggers lo guardan en `log_cambios`.
+
+```sh
+npm run usuario -- crear correo@dominio.cl "Nombre Apellido" administrador
+npm run usuario -- listar
+npm run usuario -- clave correo@dominio.cl
+npm run usuario -- rol correo@dominio.cl editor
+npm run usuario -- desactivar correo@dominio.cl
+npm run usuario -- activar correo@dominio.cl
+```

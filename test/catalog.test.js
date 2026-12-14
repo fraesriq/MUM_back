@@ -343,7 +343,7 @@ test('todos los controladores con validación de consulta consumen la consulta v
   galeriaService.getAll = async (filters) => { received.galeria = filters; return filters; };
   try {
     const app = express();
-    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; next(); });
+    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; req.usuario = { id_usuario: 1, nombre: 'Editora', email: 'editora@test.cl', rol: 'editor' }; next(); });
     app.use('/archivos', archivosRouter);
     app.use('/contenidos', contenidosRouter);
     app.use('/galeria', galeriaRouter);
@@ -402,11 +402,14 @@ test('la pila de rutas permite catalog:write en archivos, pero conserva su guard
   let server;
   try {
     const app = express();
-    app.use('/api/v1', (req, res, next) => { req.application = { scopes: req.get('x-test-scope').split(' ') }; next(); }, requireScope('catalog:read'), routes);
+    app.use('/api/v1', (req, res, next) => { req.application = { scopes: req.get('x-test-scope').split(' ') }; if (req.get('x-test-user')) { req.usuario = { id_usuario: 1, nombre: 'Editora', email: 'editora@test.cl', rol: 'editor' }; } next(); }, requireScope('catalog:read'), routes);
     app.use((error, req, res, next) => res.status(error.status || 500).json({ message: error.message }));
     server = http.createServer(app); await listen(server);
     const port = server.address().port;
-    const writeOnly = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:write' });
+    const writeOnly = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:write', 'x-test-user': '1' });
+    const writeSinUsuario = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:write' });
+    assert.equal(writeSinUsuario.status, 401);
+    assert.equal(writeSinUsuario.body.error, 'invalid_user_token');
     const readOnly = await request(port, 'GET', '/api/v1/archivos?page=0', undefined, { 'x-test-scope': 'catalog:read' });
     const catalogRead = await request(port, 'GET', '/api/v1/galeria?page=0', undefined, { 'x-test-scope': 'catalog:read' });
     assert.equal(writeOnly.status, 400);
@@ -548,7 +551,7 @@ test('los IDs cero responden 400 antes de acceder a servicios o repositorios', {
   contenidosService.getById = async () => { calls += 1; };
   try {
     const app = express();
-    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; next(); });
+    app.use((req, res, next) => { req.application = { scopes: ['catalog:write'] }; req.usuario = { id_usuario: 1, nombre: 'Editora', email: 'editora@test.cl', rol: 'editor' }; next(); });
     app.use('/archivos', archivosRouter);
     app.use('/galeria', galeriaRouter);
     app.use('/contenidos', contenidosRouter);
